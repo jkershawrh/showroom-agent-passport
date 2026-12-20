@@ -1,0 +1,75 @@
+= Module 4: Revocation beats expiry
+
+Expiry handles time. Revocation handles everything else. In this module
+you revoke a passport mid-life — while its signature is still perfectly
+valid — and confirm that the audit trail never contains a token.
+
+== Step 1: Mint a 5-minute passport
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/passports \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-3","scopes":["models:invoke"],"ttl_seconds":300}' | jq .
+----
+
+Save both the token and the passport id:
+
+[source,bash,role="execute"]
+----
+TOKEN5=<paste the token here>
+PID=<paste the passport id here>
+----
+
+== Step 2: Verify it works
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN5\",\"required_scope\":\"models:invoke\"}" | jq .
+----
+
+`200 ok`. The passport is minutes from expiry and fully valid.
+
+== Step 3: Revoke it mid-life
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/revoke \
+  -H 'Content-Type: application/json' \
+  -d "{\"passport_id\":\"$PID\"}" | jq .
+----
+
+== Step 4: Verify again with the same, still-valid token
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\nHTTP %{http_code}\n' -X POST \
+  http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN5\",\"required_scope\":\"models:invoke\"}"
+----
+
+`401` with `reason: revoked`. The signature checks out. The expiry is
+minutes away. The passport fails anyway — because someone said so.
+
+== Step 5: Confirm the journal carries no credential
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://agent-passport.{project_name}.svc:8080/api/v1/journal | \
+  jq '[.[] | has("token") or (.passport != null and (.passport | has("token")))] | any'
+----
+
+`false` — the journal records ids, scopes, expiries, and reasons, and
+never a token body. The audit trail cannot itself become a credential
+leak.
+
+== Key takeaway
+
+*Revocation beats expiry.* Expiry is automatic but blind; revocation is
+deliberate and immediate. A revoked passport fails while its signature is
+still perfectly valid — and the evidence of that failure lives in a
+journal that is safe to read, share, and ship, because it contains no
+credentials.

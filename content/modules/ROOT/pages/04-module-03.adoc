@@ -1,0 +1,62 @@
+= Module 3: TTL is the blast radius of when
+
+In this module you mint a passport with a three-second lifetime and watch
+it die on schedule. The TTL is written into the signed body at mint time
+and is never renegotiated at verify time.
+
+== Step 1: Mint a 3-second passport
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/passports \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-2","scopes":["telemetry:read"],"ttl_seconds":3}' | jq .
+----
+
+Save the token:
+
+[source,bash,role="execute"]
+----
+SHORT_TOKEN=<paste the token here>
+----
+
+== Step 2: Verify it immediately
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$SHORT_TOKEN\",\"required_scope\":\"telemetry:read\"}" | jq .
+----
+
+`200 ok` — the passport is alive.
+
+== Step 3: Wait five seconds and verify again
+
+[source,bash,role="execute",subs="attributes+"]
+----
+sleep 5
+curl -s -w '\nHTTP %{http_code}\n' -X POST \
+  http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$SHORT_TOKEN\",\"required_scope\":\"telemetry:read\"}"
+----
+
+`401` with `reason: expired`. The signature is still perfectly valid — the
+passport is dead anyway.
+
+[NOTE]
+====
+Expiry is checked at *verify* time against the expiry minted into the
+signed body. There is no renewal, no grace period, and no renegotiation:
+an hour-long passport cannot be replayed next week, whatever else goes
+wrong. If an agent needs longer, it mints a new passport — it does not
+stretch an old one.
+====
+
+== Key takeaway
+
+*The TTL is the blast radius in time.* Scope decides what a leak is worth;
+TTL decides how long it is worth anything. Three seconds after minting,
+this credential became worthless — with no revocation infrastructure
+involved at all.

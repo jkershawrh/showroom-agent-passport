@@ -1,0 +1,53 @@
+= Credentials That Expire Before They Leak
+
+Welcome to the agent passport hands-on lab.
+
+A leaked long-lived credential is a standing incident. An **agent passport**
+is the opposite: scoped, short-lived, and revocable — a credential designed
+so that leaking it leaks almost nothing, for almost no time.
+
+== What you will learn
+
+In this lab you will:
+
+* Deploy the agent passport service on Red Hat OpenShift, with its signing
+  key generated at deploy time into a Secret and never committed anywhere
+* Mint a passport and watch its token appear exactly once
+* Prove that *scope* is the blast radius of *what* — an in-scope call
+  returns `200`, an out-of-scope call returns `401` with a reason
+* Prove that *TTL* is the blast radius of *when* — a 3-second passport
+  dies on schedule, and its TTL is never renegotiated at verify time
+* Revoke a passport mid-life while its signature is still perfectly valid —
+  revocation beats expiry
+* Attack the token yourself: forge the payload, and read the lab's honest
+  limits instead of a marketing page
+
+== Prerequisites
+
+* A provisioned Red Hat OpenShift cluster (via demo.redhat.com)
+* A web browser
+* Terminal access (provided in the right panel)
+
+== Time estimate
+
+This lab takes approximately 30–45 minutes to complete.
+
+== How it works
+
+```
+mint    ──▶ id.body.signature — scopes named, TTL minted short, shown once
+verify  ──▶ signature ✓  expiry ✓  revocation ✓  scope ✓   (all four, every time)
+revoke  ──▶ a passport fails verification mid-life; revocation beats expiry
+```
+
+Verification is self-contained: the signed body is embedded in the token,
+so no external call is needed. Every outcome is journaled *with its reason*
+(`expired`, `revoked`, `scope`, `bad signature`) — and **the journal never
+contains a token**, only ids, scopes, and expiries, so the audit trail
+cannot itself become a credential leak.
+
+This lab is the showroom form of the
+https://github.com/jkershawrh/agent-passport-quickstart[agent-passport
+quickstart], whose claims are backed by a recorded evidence trail: a
+five-stage validation matrix and a live lifecycle validation, including a
+replayed forged-payload attack that the signature check rejected.

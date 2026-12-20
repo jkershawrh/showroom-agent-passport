@@ -1,0 +1,9 @@
+apiVersion: v2
+name: agent-passport
+description: >
+  Scoped, short-lived, revocable credentials for AI agents: a passport whose
+  scope caps what a leak is worth and whose TTL caps how long it is worth
+  anything — revocable mid-life, journaled without ever containing a token.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

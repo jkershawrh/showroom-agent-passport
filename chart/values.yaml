@@ -1,0 +1,55 @@
+# Defaults render a valid chart. The signing key is generated at deploy
+# time into a Secret (PASSPORT_SIGNING_KEY, openssl rand -hex 24), never
+# committed, never logged.
+
+replicaCount: 1
+
+image:
+  repository: agent-passport
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8080
+
+route:
+  enabled: true
+
+testLifecycle:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 256Mi
+
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+
+# The service reads PASSPORT_SIGNING_KEY from this Secret, generated at
+# deploy time (Module 1, step 1). Anyone holding the key can mint — that is
+# the symmetric-HMAC limit, stated in the quickstart README.
+signingSecret: agent-passport-signing
+
+# Policy defaults: scope catalog hints and TTL guidance. The TTL is minted
+# per passport; this file documents the recommended blast radii.
+policy: |
+  recommended_ttl:
+    telemetry: 300        # read-only: five minutes is generous
+    inference: 3600       # model calls: an hour
+    mutation: 600         # anything that changes state: ten minutes, max
+
+  scope_catalog:
+    - telemetry:read
+    - telemetry:write
+    - models:invoke
+    - models:mutate
+    - evidence:submit

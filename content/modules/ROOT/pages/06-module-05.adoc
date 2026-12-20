@@ -1,0 +1,79 @@
+= Module 5: Attack it, then read the honest limits
+
+In this module you attack the token yourself — forge its payload and
+watch the signature check reject it live — and then read what this lab
+deliberately does *not* claim. The limits section is a feature, not an
+apology.
+
+== Step 1: Forge the payload
+
+A passport token is `id.body.signature`, where the body is base64-encoded
+JSON. Decode the body of the token from Module 1, widen its scopes, and
+re-encode it with the *original* signature:
+
+[source,bash,role="execute"]
+----
+PARTS=(${TOKEN//./ })
+FORGED="$\{PARTS[0]}.$(echo "$\{PARTS[1]}" | tr '_-' '/+' | \
+  base64 -d | jq '.scopes = ["models:mutate"]' | \
+  base64 | tr -d '\n' | tr '/+' '_-' | tr -d '=').$\{PARTS[2]}"
+----
+
+== Step 2: Verify the forged token
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\nHTTP %{http_code}\n' -X POST \
+  http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$FORGED\",\"required_scope\":\"models:mutate\"}"
+----
+
+`401` with `reason: bad signature`. The HMAC covers the exact bytes of the
+body: change one scope, and the signature no longer matches. This attack
+was also replayed against a live deployment in the quickstart's evidence
+trail — with the same result.
+
+== Step 3: Confirm the original still works
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN\",\"required_scope\":\"telemetry:read\"}" | jq .
+----
+
+Still `200 ok` for its real scope. The tamper attempt didn't damage the
+original — it only proved the signature check holds.
+
+== What this lab does not claim
+
+* *Anyone holding the signing key can mint.* HMAC is symmetric: cheap,
+  self-contained verification, at the cost of key-holder trust. Your key
+  was generated at deploy time into a Secret and never committed — but a
+  compromised key means all passports are forgeable until the key
+  rotates, and key rotation is an operational procedure, not built here.
+  Real asymmetric identity is the `agent-passport` project and PKI
+  territory, deliberately not pretended here.
+* *A passport is a bearer token.* Possession is authorization until the
+  credential is bound to a channel (mTLS, behavior). This component does
+  not solve impersonation.
+* *Revocation is process-local.* One replica keeps its revocation list
+  where verification happens; multi-replica propagation is not built.
+
+== Where this fits
+
+The passport pairs with
+https://github.com/jkershawrh/agent-authority-quickstart[agent-authority]:
+the passport proves *who* is calling; the authority gate proves *what
+they've earned*. A cached ACTIVE authority authorizes nothing — and a
+passport without an authority check behind it is just a very honest API
+key.
+
+== Key takeaway
+
+*A pattern you can audit beats a demo you must trust.* You attacked the
+token and the signature check held — live, not just on the bench. The
+symmetric-key limit is stated in the README, not hidden; every claim in
+this lab traces to a recorded measurement in the quickstart's evidence
+directory.

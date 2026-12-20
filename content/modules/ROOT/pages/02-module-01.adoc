@@ -1,0 +1,82 @@
+= Module 1: Mint a passport
+
+In this module you deploy the passport service and mint your first
+credential. The container and the Helm chart come from the quickstart; the
+signing key is generated *at deploy time* into a Secret — never committed,
+never logged, never pasted through chat.
+
+== Step 1: Store the signing key in a Secret
+
+`PASSPORT_SIGNING_KEY` is the HMAC key the service both mints and verifies
+with. Generate it right here, straight into the cluster:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc create secret generic agent-passport-signing \
+  --from-literal=PASSPORT_SIGNING_KEY="$(openssl rand -hex 24)" -n {project_name}
+----
+
+[NOTE]
+====
+The key exists only in the Secret. It is not in the chart, not in the
+values file, not in git — anyone holding it can mint passports, so it is
+generated at deploy time and never committed. Rotating that Secret is the
+operational procedure for key compromise.
+====
+
+== Step 2: Deploy with Helm
+
+[source,bash,role="execute",subs="attributes+"]
+----
+helm upgrade --install agent-passport ./chart \
+  --set image.repository=image-registry.openshift-image-registry.svc:5000/{project_name}/agent-passport \
+  -f showroom-values.yaml -n {project_name}
+----
+
+Wait for the rollout:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc rollout status deploy/agent-passport -n {project_name}
+----
+
+== Step 3: Verify the service is alive
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://agent-passport.{project_name}.svc:8080/healthz | jq .
+----
+
+`status: ok` means the process loaded its policy and found a signing key.
+If the key were missing, minting would *fail closed* — the service never
+mints unsigned passports.
+
+== Step 4: Mint your first passport
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/passports \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_id":"agent-1","scopes":["telemetry:read"],"ttl_seconds":300}' | jq .
+----
+
+The response is `201` with two fields:
+
+* `token` — `id.body.signature`, the credential. **It is shown exactly
+  once.** Save it into a shell variable now; there is no way to get it back.
+* `passport` — the id, agent, scopes, and expiry, which is all the journal
+  ever records.
+
+Keep it for the next module:
+
+[source,bash,role="execute"]
+----
+TOKEN=<paste the token here>
+----
+
+== Key takeaway
+
+*A passport is minted narrow on purpose.* You named the agent, enumerated
+the scopes, and picked a TTL measured in seconds — the credential is born
+with its blast radius already decided, and the token that exercises it
+exists in exactly one place: your terminal.

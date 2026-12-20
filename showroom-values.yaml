@@ -1,0 +1,19 @@
+# Showroom deploy values for the agent-passport service.
+# PASSPORT_SIGNING_KEY is generated at deploy time into the Secret
+# agent-passport-signing (Module 1, step 1); this file names the Secret,
+# never a key value.
+
+signingSecret: agent-passport-signing
+
+policy: |
+  recommended_ttl:
+    telemetry: 300        # read-only: five minutes is generous
+    inference: 3600       # model calls: an hour
+    mutation: 600         # anything that changes state: ten minutes, max
+
+  scope_catalog:
+    - telemetry:read
+    - telemetry:write
+    - models:invoke
+    - models:mutate
+    - evidence:submit

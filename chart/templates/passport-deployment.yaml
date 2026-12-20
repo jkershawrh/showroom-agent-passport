@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-passport
+  labels:
+    app: agent-passport
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: agent-passport
+  template:
+    metadata:
+      labels:
+        app: agent-passport
+    spec:
+      containers:
+        - name: passport
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.service.port }}
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: PASSPORT_LISTEN
+              value: "0.0.0.0:{{ .Values.service.port }}"
+            - name: PASSPORT_CONFIG
+              value: /etc/agent-passport/policy.yaml
+          envFrom:
+            - secretRef:
+                name: {{ .Values.signingSecret }}
+          volumeMounts:
+            - name: policy
+              mountPath: /etc/agent-passport
+              readOnly: true
+      volumes:
+        - name: policy
+          configMap:
+            name: agent-passport-policy

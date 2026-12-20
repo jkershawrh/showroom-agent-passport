@@ -1,0 +1,52 @@
+= Module 2: Scope is the blast radius of what
+
+In this module you verify the same token twice: once inside its scope,
+once outside. The signature is valid both times — only the scope check
+differs, and that is the whole proof.
+
+== Step 1: Verify in scope
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN\",\"required_scope\":\"telemetry:read\"}" | jq .
+----
+
+You get `200` with `ok: true`. The service checked all four things —
+signature, expiry, revocation, scope — and all four passed.
+
+== Step 2: Verify out of scope
+
+Your passport was minted for `telemetry:read`. Ask it for `models:mutate`:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s -w '\nHTTP %{http_code}\n' -X POST \
+  http://agent-passport.{project_name}.svc:8080/api/v1/verify \
+  -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN\",\"required_scope\":\"models:mutate\"}"
+----
+
+`401` with `ok: false` and `reason: scope`. Nothing expired, nothing was
+revoked — the passport simply does not cover what you asked for.
+
+== Step 3: Read the reason taxonomy in the journal
+
+Every verification outcome is journaled with its reason:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+curl -s http://agent-passport.{project_name}.svc:8080/api/v1/journal | jq .
+----
+
+You should see both events — the `200` and the `401 scope` — each with the
+passport's id, scopes, and expiry. Look for what is *absent*: no token
+body appears anywhere in the journal.
+
+== Key takeaway
+
+*Scope caps what a leak is worth.* A passport minted for `telemetry:read`
+cannot touch `models:mutate` — so leaking it leaks nothing worth having.
+The scope was fixed at mint time, and the 401 you just received names the
+reason rather than hiding it behind a generic failure.

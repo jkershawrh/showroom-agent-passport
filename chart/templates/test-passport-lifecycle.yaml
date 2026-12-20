@@ -1,0 +1,47 @@
+{{- if .Values.testLifecycle.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "{{ .Release.Name }}-passport-lifecycle-test"
+  annotations:
+    "helm.sh/hook": test
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: probe
+          image: curlimages/curl:8.11.0
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              BASE=http://agent-passport:{{ .Values.service.port }}
+              # health
+              curl -s --fail "$BASE/healthz" > /dev/null
+              # mint (token shown once), verify in scope, verify out of scope
+              RESP=$(curl -s --fail-with-body -X POST "$BASE/api/v1/passports" \
+                -H 'Content-Type: application/json' \
+                -d '{"agent_id":"helm-test","scopes":["telemetry:read"],"ttl_seconds":60}')
+              TOKEN=$(echo "$RESP" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+              PID=$(echo "$RESP" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+              curl -s --fail-with-body -X POST "$BASE/api/v1/verify" \
+                -H 'Content-Type: application/json' \
+                -d "{\"token\":\"$TOKEN\",\"required_scope\":\"telemetry:read\"}" > /dev/null
+              CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/verify" \
+                -H 'Content-Type: application/json' \
+                -d "{\"token\":\"$TOKEN\",\"required_scope\":\"models:mutate\"}")
+              [ "$CODE" = "401" ]
+              # revoke mid-life, verify fails
+              curl -s --fail-with-body -X POST "$BASE/api/v1/revoke" \
+                -H 'Content-Type: application/json' \
+                -d "{\"passport_id\":\"$PID\"}" > /dev/null
+              CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/verify" \
+                -H 'Content-Type: application/json' \
+                -d "{\"token\":\"$TOKEN\",\"required_scope\":\"telemetry:read\"}")
+              [ "$CODE" = "401" ]
+              # the journal never contains a token
+              ! curl -s "$BASE/api/v1/journal" | grep -q "$TOKEN"
+              echo "passport lifecycle OK"
+{{- end }}

@@ -1,0 +1,52 @@
+= Conclusion
+
+You minted, verified, expired, revoked, and attacked an agent passport.
+What you proved:
+
+. *The credential is born narrow.* Minting names the agent, the scopes,
+  and the TTL; the token appears exactly once and nowhere else.
+. *Scope is the blast radius of what.* An in-scope call returned `200`; an
+   out-of-scope call returned `401 scope` with the passport payload echoed
+   for audit.
+. *TTL is the blast radius of when.* A 3-second passport died on schedule
+   — minted into the signed body, never renegotiated at verify.
+. *Revocation beats expiry.* A 5-minute passport revoked mid-life failed
+   with `401 revoked` while its signature was still perfectly valid — and
+   the journal recorded the failure without ever containing a token.
+. *The signature check holds live.* A forged payload with widened scopes
+   returned `401 bad signature` against the running service, while the
+   original token still verified `200 ok`.
+
+== What this does not claim
+
+* Signing-key holders can mint: HMAC is symmetric, and key rotation is an
+  operational procedure, not built here.
+* A passport is a bearer token: possession is authorization until bound
+  to a channel.
+* Revocation is process-local: multi-replica propagation is not built.
+
+== Where the evidence lives
+
+* https://github.com/jkershawrh/agent-passport-quickstart[The quickstart] —
+  source, validation matrix, and claim registry.
+* The live lifecycle validation and the replayed forged-payload attack
+  are in its `docs/evidence/` directory.
+
+== Cleanup
+
+To remove the lab resources:
+
+[source,bash,role="execute",subs="attributes+"]
+----
+oc delete project {project_name}
+----
+
+== Next steps
+
+* Pair the passport with
+  https://github.com/jkershawrh/agent-authority-quickstart[agent-authority]:
+  the passport proves *who* is calling, the authority gate proves *what
+  they've earned*.
+* Generate a fresh signing key per deployment and rehearse rotating the
+  `agent-passport-signing` Secret — that procedure *is* your incident plan.
+* Explore the quickstart source code: {quickstart_repo}

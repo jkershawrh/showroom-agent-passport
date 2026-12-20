@@ -36,7 +36,7 @@ curl -s -X POST http://agent-passport.{project_name}.svc:8080/api/v1/verify \
 [source,bash,role="execute",subs="attributes+"]
 ----
 sleep 5
-curl -s -w '\nHTTP %{http_code}\n' -X POST \
+curl -s -w '\nHTTP %\{http_code}\n' -X POST \
   http://agent-passport.{project_name}.svc:8080/api/v1/verify \
   -H 'Content-Type: application/json' \
   -d "{\"token\":\"$SHORT_TOKEN\",\"required_scope\":\"telemetry:read\"}"
